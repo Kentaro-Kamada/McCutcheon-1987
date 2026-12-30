@@ -1,4 +1,5 @@
 library(tidyverse)
+library(latents)
 library(kamaken)
 library(gt)
 
@@ -123,6 +124,97 @@ bind_rows(
   select(manifest_var = X1, categories = X2, 
          Ideal = X3, Believers = X4, Skeptics = X5) %>% 
   gt()
+
+
+# latentsによる分析 --------------------------------------------------------------------------------
+
+model_unrest <- 
+  lca(
+    data = data_person, 
+    vars = data_person |> select(A:D) |> names(), 
+    n_classes = 3,
+    n_starts = 20,
+    max_iter = 5000,
+    tol = 1e-10
+  )
+
+
+model_unrest |> get_results('starts') |> arrange(log_likelihood)
+
+model_unrest |> 
+  get_results('responses') |> 
+  as_tibble() |> 
+  select(profile:probability) |> 
+  pivot_wider(names_from = profile, values_from = probability) |> 
+  gt() |> 
+  fmt_number(decimals = 3)
+
+const_speval <- 
+  tribble(
+    ~profile, ~indicator, ~category, ~value,
+    3, 'B', '1', plogis(-15),
+    1, 'C', '3', plogis(-15),
+    1, 'D', '2', plogis(-15)
+  )
+
+model_speval <- 
+  lca(
+    data = data_person, 
+    vars = data_person |> select(A:D) |> names(), 
+    n_classes = 3,
+    n_starts = 20,
+    max_iter = 5000,
+    tol = 1e-10, 
+    constraints = const_speval
+  )
+
+model_speval |> 
+  get_results('responses') |> 
+  as_tibble() |> 
+  select(profile:probability) |> 
+  pivot_wider(names_from = profile, values_from = probability) |> 
+  gt() |> 
+  fmt_number(decimals = 3)
+
+
+model_speval |> get_results('all')
+
+const_speval_equ <- 
+  tribble(
+    ~profile, ~indicator, ~category, ~value, ~equal,
+    3, 'B', '1', plogis(-15), NA,
+    1, 'C', '3', plogis(-15), NA,
+    1, 'D', '2', plogis(-15), NA,
+    1, 'A', '1', NA, '1',
+    2, 'A', '1', NA, '1',
+    1, 'A', '2', NA, '2',
+    2, 'A', '2', NA, '2',
+    1, 'B', '1', NA, '3',
+    2, 'B', '1', NA, '3',
+  )
+
+model_speval_equ <- 
+  lca(
+    data = data_person, 
+    vars = data_person |> select(A:D) |> names(), 
+    n_classes = 3,
+    n_starts = 20,
+    max_iter = 5000,
+    tol = 1e-10, 
+    constraints = const_speval_equ
+  )
+
+
+model_speval_equ |> 
+  get_results('responses') |> 
+  as_tibble() |> 
+  select(profile:probability) |> 
+  pivot_wider(names_from = profile, values_from = probability) |> 
+  gt() |> 
+  fmt_number(decimals = 3)
+
+compare_models(model_speval_equ, model_speval, model_unrest, test = 'lrt')
+
 
 
 
